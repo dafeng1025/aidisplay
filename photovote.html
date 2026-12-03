@@ -132,6 +132,12 @@
             animation-timing-function: linear;
             animation-fill-mode: forwards;
         }
+
+        /* 實名投票站：已勾選作品卡片高亮框 */
+        .kiosk-selected-card {
+            border: 2.5px solid #10b981 !important;
+            box-shadow: 0 12px 28px -6px rgba(16, 185, 129, 0.28), 0 0 0 3px rgba(16, 185, 129, 0.16) !important;
+        }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-700">
@@ -334,6 +340,11 @@
                     <span class="font-semibold text-slate-700">晉級後自動將所有保留照片的票數歸零</span>
                 </label>
 
+                <label class="flex items-center gap-2.5 cursor-pointer">
+                    <input id="nextRoundClearVoters" type="checkbox" checked class="w-4 h-4 accent-emerald-600 rounded">
+                    <span class="font-semibold text-slate-700">同步清空上一輪「已投票名單」，讓所有人可參與本輪投票</span>
+                </label>
+
                 <div>
                     <label class="block text-xs font-bold text-slate-500 mb-1">選填：同步更新活動副標題</label>
                     <input id="nextRoundSubtitle" type="text" placeholder="例如：第二輪決選現場（留空則維持原副標題）" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm">
@@ -404,7 +415,7 @@
 
             <!-- 幻燈片輪播控制與關閉按鈕 -->
             <div class="flex items-center gap-2">
-                <div class="flex items-center gap-1.5 bg-white/10 border border-white/15 rounded-xl px-2 py-1">
+                <div id="modalSlideshowControls" class="flex items-center gap-1.5 bg-white/10 border border-white/15 rounded-xl px-2 py-1">
                     <button id="slideshowToggleBtn" type="button" onclick="toggleSlideshow()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer" title="播放 / 暫停自動輪播 (空白鍵)">
                         <i id="slideshowToggleIcon" class="fa-solid fa-play"></i>
                         <span id="slideshowToggleText">輪播</span>
@@ -447,7 +458,7 @@
             </div>
 
             <!-- 右側直接投票控制區 -->
-            <div class="flex items-center gap-3 bg-white/10 px-3.5 py-2 rounded-xl border border-white/10 shrink-0">
+            <div id="modalVoteControls" class="flex items-center gap-3 bg-white/10 px-3.5 py-2 rounded-xl border border-white/10 shrink-0">
                 <span class="text-xs text-slate-300 font-medium hidden sm:inline">直接投票</span>
                 <button type="button" onclick="voteFromModal(-1)" class="w-10 h-10 rounded-full bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white flex items-center justify-center transition cursor-pointer" title="減 1 票 (-)">
                     <i class="fa-solid fa-minus"></i>
@@ -459,11 +470,326 @@
                     <i class="fa-solid fa-plus"></i>
                 </button>
             </div>
+            <!-- 實名投票站專用：燈箱內直接勾選選票區 -->
+            <div id="modalKioskVoteWrap" class="hidden items-center gap-2.5 shrink-0"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 實名投票站：後台規則設定視窗 ==================== -->
+    <div id="kioskSetupModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[2700] hidden items-center justify-center p-4 no-pdf" onclick="if(event.target.id==='kioskSetupModal') closeKioskSetupModal()">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden modal-zoom">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-emerald-50 to-teal-50">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg shadow-sm shrink-0">
+                        <i class="fa-solid fa-id-card"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">實名投票站設定（秘密投票）</h3>
+                        <p class="text-xs text-slate-600">支援學號／台灣身分證驗證防重複，進入前台自動鎖定後台按鈕</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeKioskSetupModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm">
+                <!-- 隱私與秘密投票保障聲明 -->
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-xs text-emerald-900 flex items-start gap-2.5 leading-relaxed">
+                    <i class="fa-solid fa-shield-halved text-emerald-600 text-base mt-0.5 shrink-0"></i>
+                    <div>
+                        <strong>秘密投票與個資防護機制：</strong>本系統嚴格採<strong>無記名秘密投票</strong>，僅記錄「已投票者防重複清單」，絕不記錄個人投給哪幾張照片。台灣身分證字號將即時透過 <strong>SHA-256 不可逆加密</strong> 並遮罩（如 <code class="bg-white px-1 rounded font-mono">A123***789</code>），絕不留存明文。
+                    </div>
+                </div>
+
+                <!-- 驗證格式切換 -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-wider">1. 身分驗證格式</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <label class="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 cursor-pointer has-[:checked]:bg-emerald-50/70 has-[:checked]:border-emerald-600 transition flex items-start gap-2">
+                            <input type="radio" name="kioskIdMode" value="both" checked onchange="toggleStudentSettingsUI()" class="mt-0.5 accent-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs sm:text-sm">兩者皆可切換</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">投票者自選學號或身分證</div>
+                            </div>
+                        </label>
+                        <label class="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 cursor-pointer has-[:checked]:bg-emerald-50/70 has-[:checked]:border-emerald-600 transition flex items-start gap-2">
+                            <input type="radio" name="kioskIdMode" value="student" onchange="toggleStudentSettingsUI()" class="mt-0.5 accent-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs sm:text-sm">僅限學號</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">英數字與長度驗證</div>
+                            </div>
+                        </label>
+                        <label class="p-3 rounded-xl border border-slate-200 hover:border-emerald-400 cursor-pointer has-[:checked]:bg-emerald-50/70 has-[:checked]:border-emerald-600 transition flex items-start gap-2">
+                            <input type="radio" name="kioskIdMode" value="twid" onchange="toggleStudentSettingsUI()" class="mt-0.5 accent-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs sm:text-sm">僅限身分證</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">內建台灣官方公式檢查</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 學號細部規則（當包含學號時顯示） -->
+                <div id="studentRuleBox" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-bold text-slate-700">學號字數長度限制（英數字）</span>
+                        <div class="flex items-center gap-2">
+                            <input id="cfgStudentMinLen" type="number" min="2" max="20" value="4" class="w-16 px-2 py-1 text-center font-bold bg-white border border-slate-300 rounded-lg outline-none focus:border-emerald-500">
+                            <span class="text-slate-400">～</span>
+                            <input id="cfgStudentMaxLen" type="number" min="2" max="30" value="15" class="w-16 px-2 py-1 text-center font-bold bg-white border border-slate-300 rounded-lg outline-none focus:border-emerald-500">
+                            <span class="text-slate-500">碼</span>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs cursor-pointer">
+                        <input id="cfgMaskStudentId" type="checkbox" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span class="text-slate-700 font-medium">名單中的「學號」也進行局部遮罩（不勾選則保留完整學號，方便抽獎核對）</span>
+                    </label>
+                </div>
+
+                <!-- 每人選票規則 -->
+                <div class="space-y-3">
+                    <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-wider">2. 每人投票張數規則</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-700">每人可投票數</span>
+                            <div class="flex items-center gap-1.5">
+                                <input id="cfgVotesPerVoter" type="number" min="1" max="20" value="3" class="w-16 px-2 py-1 text-center font-extrabold text-emerald-700 bg-white border border-slate-300 rounded-lg outline-none focus:border-emerald-500">
+                                <span class="text-xs font-semibold text-slate-500">票</span>
+                            </div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-700">投票張數要求</span>
+                            <select id="cfgVoteRuleMode" class="px-2.5 py-1 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-lg outline-none focus:border-emerald-500 cursor-pointer">
+                                <option value="upto">最多投 N 票（可少投）</option>
+                                <option value="exact">必須剛好投滿 N 票</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs cursor-pointer pl-1">
+                        <input id="cfgAllowMultipleSamePhoto" type="checkbox" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span class="text-slate-700 font-medium">允許同一位投票者將多票集中投給同一張照片（預設為每張作品限投 1 票）</span>
+                    </label>
+                </div>
+
+                <!-- 管理員解鎖 PIN 碼 -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-extrabold text-slate-500 uppercase tracking-wider">3. 管理員前台解鎖密碼（PIN 碼）</label>
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                        <div class="flex items-center gap-2 shrink-0">
+                            <i class="fa-solid fa-key text-amber-600"></i>
+                            <input id="cfgAdminPin" type="text" maxlength="10" value="1234" placeholder="至少 4 碼" class="w-32 px-3 py-1.5 text-center font-mono font-extrabold text-slate-900 bg-white border border-amber-300 rounded-lg outline-none focus:border-amber-500 tracking-widest">
+                        </div>
+                        <p class="text-[11px] text-amber-900 leading-relaxed">
+                            進入實名投票站後，所有後台按鈕將隱藏鎖定。活動結束請點擊右上角「管理員解鎖」並輸入此密碼返回後台。
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2.5">
+                <button type="button" onclick="closeKioskSetupModal(); openVoterListModal();" class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer flex items-center gap-1.5">
+                    <i class="fa-solid fa-users-viewfinder text-emerald-600"></i>
+                    <span>檢視已投票名單 (<span id="setupModalVoterCount">0</span>)</span>
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="saveKioskConfigFromModal(false)" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs sm:text-sm transition cursor-pointer">
+                        僅儲存設定
+                    </button>
+                    <button type="button" onclick="saveKioskConfigFromModal(true)" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm shadow-emerald-200 transition active:scale-95 cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-lock"></i>
+                        <span>鎖定並進入投票站</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 實名投票站：已投票名單管理視窗 ==================== -->
+    <div id="voterListModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[2700] hidden items-center justify-center p-4 no-pdf" onclick="if(event.target.id==='voterListModal') closeVoterListModal()">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden modal-zoom">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-user-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900">實名已投票名單（無記名秘密投票）</h3>
+                        <p id="voterListSubtitle" class="text-xs text-slate-500">僅供核對總投票人數與抽獎使用，未記錄個人所投作品</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeVoterListModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="voterListContent" class="flex-1 overflow-y-auto p-4 bg-slate-50/70"></div>
+            <div class="px-5 py-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-white">
+                <button type="button" onclick="promptResetVotersOnly()" class="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer">
+                    <i class="fa-solid fa-user-xmark mr-1"></i>清空已投票名單
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="exportVotersCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-csv"></i> 匯出名單 CSV
+                    </button>
+                    <button type="button" onclick="closeVoterListModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition cursor-pointer">
+                        關閉
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 實名投票站：管理員 PIN 解鎖視窗 ==================== -->
+    <div id="kioskUnlockModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[2900] hidden items-center justify-center p-4 no-pdf" onclick="if(event.target.id==='kioskUnlockModal') closeKioskUnlockModal()">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-5 modal-zoom">
+            <div class="text-center space-y-2">
+                <div class="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center text-xl mx-auto shadow">
+                    <i class="fa-solid fa-lock-open"></i>
+                </div>
+                <h3 class="text-lg font-extrabold text-slate-900">管理員解鎖返回後台</h3>
+                <p class="text-xs text-slate-500">請輸入管理員 PIN 碼以結束前台實名投票站模式</p>
+            </div>
+            <div class="space-y-2">
+                <input id="kioskUnlockPinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="輸入管理員 PIN 碼"
+                       onkeydown="if(event.key==='Enter'){ confirmKioskUnlock(); }"
+                       class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-center font-mono text-lg font-extrabold tracking-widest outline-none">
+                <div id="kioskUnlockError" class="hidden text-xs font-bold text-rose-600 text-center"></div>
+            </div>
+            <div class="flex gap-2.5">
+                <button type="button" onclick="closeKioskUnlockModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition cursor-pointer">
+                    取消
+                </button>
+                <button type="button" onclick="confirmKioskUnlock()" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition cursor-pointer">
+                    解鎖返回
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 實名投票站：完成投票感謝與倒數歸位全螢幕遮罩 ==================== -->
+    <div id="kioskSuccessOverlay" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[2600] hidden items-center justify-center p-4 no-pdf">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 text-center space-y-5 modal-zoom">
+            <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-4xl mx-auto shadow-inner">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <div class="space-y-1.5">
+                <h2 class="text-2xl font-black text-slate-900">感謝您的投票！</h2>
+                <p id="kioskSuccessSummary" class="text-sm text-slate-600 font-medium">您的選票已安全送出（無記名秘密投票）。</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-500">
+                <span id="kioskCountdownText">3 秒後自動切換給下一位投票者...</span>
+            </div>
+            <button type="button" onclick="finishKioskSuccessImmediately()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition active:scale-95 cursor-pointer">
+                立即切換給下一位投票者
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 實名投票站：底部選票確認停靠列 ==================== -->
+    <div id="kioskBallotDock" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[1850] hidden items-center justify-between gap-3 bg-slate-900/95 text-white px-4 sm:px-5 py-3.5 rounded-2xl shadow-2xl border border-emerald-400/40 backdrop-blur-md w-[calc(100%-1.5rem)] max-w-4xl no-pdf">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-base shrink-0 shadow">
+                <i class="fa-solid fa-check-to-slot"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span id="kioskDockCountLabel" class="text-sm font-black text-emerald-300">已選 0 / 3 票</span>
+                    <span id="kioskDockRuleHint" class="text-[11px] text-slate-300 hidden sm:inline">點擊照片可放大看細節</span>
+                </div>
+                <div id="kioskDockChips" class="flex items-center gap-1.5 overflow-x-auto pt-1 text-xs"></div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="cancelKioskVoterSession()" class="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer">
+                放棄離開
+            </button>
+            <button id="kioskSubmitBallotBtn" type="button" onclick="submitKioskBallot()" disabled class="px-4 sm:px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-xs sm:text-sm shadow-lg transition active:scale-95 cursor-pointer flex items-center gap-1.5">
+                <i class="fa-solid fa-paper-plane"></i>
+                <span>確認送出選票</span>
+            </button>
         </div>
     </div>
 
     <!-- ==================== 主頁面容器 ==================== -->
     <div id="mainContainer" class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
+
+        <!-- ==================== 實名投票站前台頂部列 (僅於投票站模式顯示) ==================== -->
+        <header id="kioskHeader" class="hidden bg-white rounded-2xl shadow-sm border border-emerald-200/90 p-4 sm:p-5 mb-5 no-pdf">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-xl shadow-md shrink-0">
+                        <i class="fa-solid fa-check-to-slot"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 id="kioskEventTitle" class="text-lg sm:text-2xl font-black text-slate-900 truncate">照片投票管理系統</h1>
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold shrink-0">
+                                <i class="fa-solid fa-shield-halved mr-1"></i>實名秘密投票站
+                            </span>
+                        </div>
+                        <p id="kioskEventSubtitle" class="text-xs sm:text-sm text-slate-500 truncate mt-0.5"></p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <div id="kioskVoterStatusBadge" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center gap-1.5"></div>
+                    <div id="kioskRuleSummaryPill" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"></div>
+                    <button type="button" onclick="openKioskUnlockModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1.5" title="輸入管理員 PIN 碼解鎖回後台">
+                        <i class="fa-solid fa-lock"></i>
+                        <span>管理員解鎖</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- ==================== 實名投票站：投票者身分驗證登入區 ==================== -->
+        <section id="kioskLoginSection" class="hidden max-w-lg mx-auto my-8 sm:my-12 bg-white rounded-3xl shadow-xl border border-slate-200/80 p-6 sm:p-9 space-y-6 no-pdf modal-zoom">
+            <div class="text-center space-y-2">
+                <div class="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-3xl mx-auto">
+                    <i class="fa-solid fa-id-card-clip"></i>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black text-slate-900">請輸入身分編號開始投票</h2>
+                <p id="kioskLoginRuleText" class="text-xs sm:text-sm text-slate-500 font-medium"></p>
+            </div>
+
+            <!-- 學號 / 身分證自由切換分頁（當管理員設定為「兩者皆可切換」時顯示） -->
+            <div id="kioskTypeSwitcher" class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100">
+                <button id="kioskTabStudent" type="button" onclick="switchKioskLoginTab('student')" class="py-2.5 rounded-xl text-sm font-extrabold transition cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-graduation-cap"></i>
+                    <span>學號登入</span>
+                </button>
+                <button id="kioskTabTwid" type="button" onclick="switchKioskLoginTab('twid')" class="py-2.5 rounded-xl text-sm font-extrabold transition cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-address-card"></i>
+                    <span>身分證字號</span>
+                </button>
+            </div>
+
+            <!-- 單一模式提示標籤（當僅限學號或僅限身分證時顯示） -->
+            <div id="kioskSingleTypeBadge" class="hidden text-center"></div>
+
+            <!-- 輸入框與即時錯誤提示 -->
+            <div class="space-y-2.5">
+                <label id="kioskInputLabel" for="kioskIdInput" class="block text-xs font-extrabold text-slate-600"></label>
+                <input id="kioskIdInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                       placeholder="請輸入編號..."
+                       oninput="clearKioskLoginError()"
+                       onkeydown="if(event.key==='Enter'){ handleKioskLogin(); }"
+                       class="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 text-center text-lg sm:text-xl font-mono font-extrabold tracking-wider uppercase outline-none transition">
+                <div id="kioskLoginError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-circle-exclamation shrink-0"></i>
+                    <span id="kioskLoginErrorText"></span>
+                </div>
+            </div>
+
+            <button type="button" onclick="handleKioskLogin()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-base shadow-lg shadow-emerald-200 transition active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2">
+                <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                <span>驗證身分並進入投票</span>
+            </button>
+
+            <div class="pt-2 border-t border-slate-100 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
+                <i class="fa-solid fa-user-shield text-emerald-600 text-sm mt-0.5 shrink-0"></i>
+                <span>本活動採<strong>無記名秘密投票</strong>：僅驗證是否重複投票，絕不記錄您投給哪幾張作品；身分證字號將即時不可逆加密遮罩，請安心投票。</span>
+            </div>
+        </section>
 
         <!-- PDF 專用報表表頭 (僅於輸出 PDF 時顯示) -->
         <div id="pdfHeader" class="hidden items-center justify-between border-b-2 border-slate-800 pb-4 mb-6">
@@ -531,6 +857,11 @@
                         <span>幻燈片</span>
                     </button>
 
+                    <button type="button" onclick="openKioskSetupModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm shadow-emerald-200 flex items-center gap-2 transition active:scale-95 cursor-pointer" title="設定學號／身分證實名秘密投票站並鎖定前台">
+                        <i class="fa-solid fa-id-card"></i>
+                        <span>實名投票站</span>
+                    </button>
+
                     <!-- 下拉選單：匯出與專案備份 (.json / CSV / PDF) -->
                     <div class="relative dropdown-wrapper">
                         <button type="button" onclick="toggleDropdown('exportMenu', event)" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold text-sm shadow-sm flex items-center gap-2 transition active:scale-95 cursor-pointer">
@@ -544,6 +875,13 @@
                                 <div>
                                     <div class="text-sm font-bold text-slate-800">匯出 CSV 統計表</div>
                                     <div class="text-[11px] text-slate-500">Excel 可直接開啟，含活動標題</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="closeAllDropdowns(); exportVotersCSV();" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-teal-50 flex items-start gap-3 transition cursor-pointer">
+                                <i class="fa-solid fa-user-check text-teal-600 text-base mt-0.5"></i>
+                                <div>
+                                    <div class="text-sm font-bold text-slate-800">匯出已投票名單 (CSV)</div>
+                                    <div class="text-[11px] text-slate-500">實名投票人數核對／抽獎用（秘密投票）</div>
                                 </div>
                             </button>
                             <button type="button" onclick="closeAllDropdowns(); exportPDF();" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 flex items-start gap-3 transition cursor-pointer">
@@ -591,6 +929,13 @@
                                 <div>
                                     <div class="text-sm font-bold text-slate-800">僅歸零所有票數</div>
                                     <div class="text-[11px] text-slate-500">保留全部照片，只清空票數重投</div>
+                                </div>
+                            </button>
+                            <button type="button" onclick="closeAllDropdowns(); promptResetVotersOnly();" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-teal-50 flex items-start gap-3 transition cursor-pointer">
+                                <i class="fa-solid fa-user-xmark text-teal-600 text-base mt-0.5"></i>
+                                <div>
+                                    <div class="text-sm font-bold text-slate-800">僅清空已投票名單</div>
+                                    <div class="text-[11px] text-slate-500">保留照片與票數，僅重置實名名單</div>
                                 </div>
                             </button>
                             <hr class="my-1.5 border-slate-100">
@@ -688,6 +1033,10 @@
                     <i class="fa-solid fa-check-to-slot text-emerald-500"></i>
                     <span id="totalVotes">總票數：0</span>
                 </div>
+                <button type="button" onclick="openVoterListModal()" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 font-bold transition cursor-pointer" title="點擊檢視實名已投票名單與匯出 CSV">
+                    <i class="fa-solid fa-user-check"></i>
+                    <span id="totalVotersBadge">實名投票：0 人</span>
+                </button>
             </div>
         </section>
 
@@ -739,45 +1088,61 @@
         const MAX_IMAGE_DIM = 1600;       // 壓縮長邊最大像素
         const IMAGE_QUALITY = 0.85;       // JPEG 壓縮品質
         const DB_NAME = 'PhotoVoteFlagshipDB';
-        const DB_VERSION = 1;
+        const DB_VERSION = 2;             // v2 新增 voters 實名防重複資料表（無記名秘密投票）
 
         let db = null;                    // IndexedDB 實例
-        let isDBAvailable = false;        // 本機資料庫是否可用
-
+        let isDBAvailable = false;        // 本機存檔是否可用
         let photos = [];                  // 照片資料陣列
-        let nextSeqNumber = 1;            // 照片永久流水編號計數器 (#01, #02...)
-
-        // 系統介面狀態
-        let isFileNameVisible = true;     // 是否顯示檔案名稱（盲測開關）
-        let isVotesHidden = false;        // 是否隱藏票數（防從眾開關）
-        let currentSort = { key: 'seq', dir: 'asc' }; // 目前排序：seq | votes | time
-        let currentFilter = 'all';        // 目前篩選：all | voted | top10
+        let nextSeqNumber = 1;            // 下一張照片的永久流水編號
+        let isFileNameVisible = true;     // 是否顯示照片檔名（盲測控制）
+        let isVotesHidden = false;        // 是否隱藏票數與排名（防從眾效應）
+        let currentSort = { key: 'seq', dir: 'asc' }; // 排序狀態
+        let currentFilter = 'all';        // 篩選條件：'all' | 'voted' | 'top10'
 
         // 活動自訂標題與副標題
         let eventTitle = '照片投票管理系統';
         let eventSubtitle = '現場活動與攝影評選專用系統（點擊可自訂場次說明）';
 
-        // 燈箱與幻燈片輪播狀態
+        // 燈箱、觸控滑動與幻燈片輪播狀態
         let currentModalPhotoId = null;
         let touchStartX = 0;
         let slideshowTimer = null;
         let slideshowDuration = 3000;
 
-        // PK 並排比較狀態（最多 4 張）
+        // 多圖並排 PK 比較狀態
         let pkSelectedIds = [];
         let isPkModalOpen = false;
 
-        // 頒獎台倒數揭曉與彩帶特效狀態
+        // 頒獎典禮領獎台與彩帶動畫狀態
         let isPodiumOpen = false;
-        let podiumRevealStage = 0;        // 0: 尚未揭曉, 1: 揭曉第3名, 2: 揭曉第2名, 3: 揭曉第1名
-        let confettiAnimId = null;
+        let podiumRevealStage = 0;        // 0:全隱藏, 1:揭曉第3名, 2:揭曉第2名, 3:揭曉第1名
         let confettiParticles = [];
+        let confettiAnimId = null;
 
         // 復原堆疊 (Undo) 與計票異動紀錄
         const MAX_UNDO_STEPS = 30;
         const MAX_LOG_ENTRIES = 100;
         let undoStack = [];
         let activityLogs = [];
+
+        // 實名秘密投票站設定與已投票名單（獨立儲存，不與照片綁定）
+        let kioskConfig = {
+            pin: '1234',
+            idMode: 'both',                // 'both' | 'student' | 'twid'
+            studentMinLen: 4,
+            studentMaxLen: 15,
+            maskStudentId: false,          // 學號可選遮罩或完整留存；身分證強制雜湊+遮罩
+            votesPerVoter: 3,
+            voteRuleMode: 'upto',          // 'upto' | 'exact'
+            allowMultipleSamePhoto: false,
+            autoResetSeconds: 3
+        };
+        let voters = [];                   // [{ idHash, displayId, idType, votedAt, ballotCount }]
+        let isKioskMode = false;
+        let activeVoter = null;            // { idHash, displayId, idType }
+        let currentBallot = {};            // { [photoId]: count }
+        let kioskLoginTab = 'student';     // 'student' | 'twid'
+        let kioskCountdownTimer = null;
 
         /* ==========================================================================
          * 2. 本機自動存檔引擎 (IndexedDB)
@@ -815,6 +1180,9 @@
                         }
                         if (!database.objectStoreNames.contains('settings')) {
                             database.createObjectStore('settings', { keyPath: 'key' });
+                        }
+                        if (!database.objectStoreNames.contains('voters')) {
+                            database.createObjectStore('voters', { keyPath: 'idHash' });
                         }
                     };
                     request.onsuccess = (event) => {
@@ -876,9 +1244,10 @@
             if (!isDBAvailable || !db) return;
             try {
                 await new Promise((resolve, reject) => {
-                    const tx = db.transaction(['photos', 'settings'], 'readwrite');
+                    const tx = db.transaction(['photos', 'settings', 'voters'], 'readwrite');
                     tx.objectStore('photos').clear();
                     tx.objectStore('settings').clear();
+                    tx.objectStore('voters').clear();
                     tx.oncomplete = resolve;
                     tx.onerror = reject;
                 });
@@ -886,6 +1255,38 @@
                 updateSaveStatusUI('已清空本機存檔', 'saved');
             } catch (err) {
                 console.warn('IndexedDB 清空失敗:', err);
+            }
+        }
+
+        /** 儲存單筆已投票者紀錄（僅存雜湊與遮罩資訊，嚴格秘密投票） */
+        async function saveVoterToDB(voter) {
+            if (!isDBAvailable || !db) return;
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction('voters', 'readwrite');
+                    tx.objectStore('voters').put(voter);
+                    tx.oncomplete = resolve;
+                    tx.onerror = reject;
+                });
+            } catch (err) {
+                console.warn('IndexedDB 寫入已投票者失敗:', err);
+            }
+        }
+
+        /** 整批同步 voters 清單至 IndexedDB */
+        async function syncAllVotersToDB() {
+            if (!isDBAvailable || !db) return;
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction('voters', 'readwrite');
+                    const store = tx.objectStore('voters');
+                    store.clear();
+                    voters.forEach(v => store.put(v));
+                    tx.oncomplete = resolve;
+                    tx.onerror = reject;
+                });
+            } catch (err) {
+                console.warn('IndexedDB 同步已投票名單失敗:', err);
             }
         }
 
@@ -903,7 +1304,8 @@
                         isVotesHidden,
                         currentSort,
                         eventTitle,
-                        eventSubtitle
+                        eventSubtitle,
+                        kioskConfig
                     });
                     tx.oncomplete = resolve;
                     tx.onerror = reject;
@@ -942,7 +1344,7 @@
         async function loadAllFromDB() {
             if (!isDBAvailable || !db) return;
             try {
-                const [savedPhotos, savedSettings] = await Promise.all([
+                const [savedPhotos, savedSettings, savedVoters] = await Promise.all([
                     new Promise((resolve, reject) => {
                         const tx = db.transaction('photos', 'readonly');
                         const req = tx.objectStore('photos').getAll();
@@ -954,6 +1356,16 @@
                         const req = tx.objectStore('settings').get('appState');
                         req.onsuccess = () => resolve(req.result || null);
                         req.onerror = reject;
+                    }),
+                    new Promise((resolve) => {
+                        if (!db.objectStoreNames.contains('voters')) {
+                            resolve([]);
+                            return;
+                        }
+                        const tx = db.transaction('voters', 'readonly');
+                        const req = tx.objectStore('voters').getAll();
+                        req.onsuccess = () => resolve(req.result || []);
+                        req.onerror = () => resolve([]);
                     })
                 ]);
 
@@ -964,8 +1376,15 @@
                     if (savedSettings.currentSort) currentSort = savedSettings.currentSort;
                     if (savedSettings.eventTitle) eventTitle = savedSettings.eventTitle;
                     if (typeof savedSettings.eventSubtitle === 'string') eventSubtitle = savedSettings.eventSubtitle;
+                    if (savedSettings.kioskConfig) {
+                        kioskConfig = { ...kioskConfig, ...savedSettings.kioskConfig };
+                    }
                 }
                 syncTitleUI();
+
+                if (Array.isArray(savedVoters) && savedVoters.length > 0) {
+                    voters = savedVoters.sort((a, b) => (b.votedAt || 0) - (a.votedAt || 0));
+                }
 
                 if (savedPhotos.length > 0) {
                     photos = savedPhotos.map((p, idx) => ({
@@ -1377,6 +1796,10 @@
                     ...p,
                     timestamp: new Date(p.timestamp.getTime())
                 }));
+                if (Array.isArray(last.prevVoters)) {
+                    voters = last.prevVoters.map(v => ({ ...v }));
+                    await syncAllVotersToDB();
+                }
                 if (typeof last.prevSubtitle === 'string') {
                     eventSubtitle = last.prevSubtitle;
                     syncTitleUI();
@@ -1564,14 +1987,15 @@
                 return;
             }
             const totalVotes = photos.reduce((s, p) => s + p.votes, 0);
-            if (totalVotes === 0) {
-                showToast('目前所有照片票數皆已為 0', 'info');
+            if (totalVotes === 0 && voters.length === 0) {
+                showToast('目前所有照片票數皆已為 0，且已投票名單為空', 'info');
                 return;
             }
 
+            const voterNote = voters.length > 0 ? `，並同步清空 ${voters.length} 筆實名已投票名單讓大家重新投票` : '';
             const confirmed = await showConfirm({
                 title: '僅歸零所有票數？',
-                message: `將保留全部 ${photos.length} 張照片與編號，僅把目前累計的 ${totalVotes} 票全部歸零以便重新投票。（操作後仍可按 Ctrl+Z 復原）`,
+                message: `將保留全部 ${photos.length} 張照片與編號，僅把目前累計的 ${totalVotes} 票全部歸零${voterNote}。（操作後仍可按 Ctrl+Z 復原）`,
                 confirmText: '確認歸零票數',
                 isDanger: false
             });
@@ -1581,13 +2005,16 @@
             pushUndo({
                 type: 'full',
                 prevPhotos: clonePhotosSnapshot(),
+                prevVoters: voters.map(v => ({ ...v })),
                 description: `歸零全部 ${photos.length} 張照片票數（原總計 ${totalVotes} 票）`
             });
-            recordLog('歸零票數', `保留 ${photos.length} 張照片，清空 ${totalVotes} 票`, 'fa-eraser text-amber-500');
+            recordLog('歸零票數', `保留 ${photos.length} 張照片，清空 ${totalVotes} 票${voters.length > 0 ? `與 ${voters.length} 筆名單` : ''}`, 'fa-eraser text-amber-500');
 
             photos.forEach(p => { p.votes = 0; });
+            voters = [];
             if (currentFilter !== 'all') currentFilter = 'all';
             await syncAllPhotosToDB();
+            await syncAllVotersToDB();
             renderAll();
             if (isPkModalOpen) renderPkModal();
             showToast('已將所有照片票數歸零，可展開新一輪投票！', 'success', 3000);
@@ -1652,6 +2079,7 @@
             if (candidates.length === 0) return;
 
             const shouldResetVotes = document.getElementById('nextRoundResetVotes').checked;
+            const shouldClearVoters = document.getElementById('nextRoundClearVoters')?.checked ?? true;
             const newSub = document.getElementById('nextRoundSubtitle').value.trim();
             const keepSet = new Set(candidates.map(p => p.id));
             const eliminatedCount = photos.length - candidates.length;
@@ -1659,18 +2087,23 @@
             pushUndo({
                 type: 'full',
                 prevPhotos: clonePhotosSnapshot(),
+                prevVoters: voters.map(v => ({ ...v })),
                 prevSubtitle: eventSubtitle,
                 description: `進入下一輪決選（保留 ${candidates.length} 張、淘汰 ${eliminatedCount} 張）`
             });
             recordLog(
                 '下一輪決選',
-                `保留 ${candidates.length} 張晉級${shouldResetVotes ? '並歸零票數' : ''}`,
+                `保留 ${candidates.length} 張晉級${shouldResetVotes ? '並歸零票數' : ''}${shouldClearVoters ? '、重置實名名單' : ''}`,
                 'fa-forward-step text-indigo-600'
             );
 
             photos = photos.filter(p => keepSet.has(p.id));
             if (shouldResetVotes) {
                 photos.forEach(p => { p.votes = 0; });
+            }
+            if (shouldClearVoters) {
+                voters = [];
+                await syncAllVotersToDB();
             }
             if (newSub) {
                 eventSubtitle = newSub;
@@ -1692,14 +2125,14 @@
 
         /** 清空重置全部資料 */
         async function promptResetAll() {
-            if (photos.length === 0) {
+            if (photos.length === 0 && voters.length === 0) {
                 showToast('目前畫廊已經是空的了', 'info');
                 return;
             }
 
             const confirmed = await showConfirm({
                 title: '重置所有照片與投票紀錄？',
-                message: `這將會清除全部 ${photos.length} 張照片、所有得票數以及本機自動存檔，編號也會從 #01 重新計算。確定要繼續嗎？`,
+                message: `這將會清除全部 ${photos.length} 張照片、所有得票數、${voters.length} 筆實名已投票名單以及本機自動存檔，編號也會從 #01 重新計算。確定要繼續嗎？`,
                 confirmText: '全部清空',
                 isDanger: true
             });
@@ -1707,6 +2140,7 @@
             if (!confirmed) return;
 
             photos = [];
+            voters = [];
             pkSelectedIds = [];
             undoStack = [];
             activityLogs = [];
@@ -1910,6 +2344,17 @@
         }
 
         function renderAll() {
+            const totalVotersBadge = document.getElementById('totalVotersBadge');
+            if (totalVotersBadge) {
+                totalVotersBadge.textContent = `實名投票：${voters.length} 人`;
+            }
+
+            // 若目前處於「實名投票站前台模式」，切換至專屬乾淨投票介面
+            if (isKioskMode) {
+                renderKioskView();
+                return;
+            }
+
             updateToolbarStates();
 
             const rankMap = computeRankMap();
@@ -2595,8 +3040,9 @@
 
         function navigateModal(step, fromSlideshow = false) {
             if (!currentModalPhotoId) return;
-            const rankMap = computeRankMap();
-            const list = getDisplayedPhotos(rankMap);
+            const list = isKioskMode
+                ? [...photos].sort((a, b) => a.seqNumber - b.seqNumber)
+                : getDisplayedPhotos(computeRankMap());
             if (list.length <= 1) return;
 
             const idx = list.findIndex(p => p.id === currentModalPhotoId);
@@ -2614,7 +3060,7 @@
         }
 
         function voteFromModal(delta) {
-            if (!currentModalPhotoId) return;
+            if (!currentModalPhotoId || isKioskMode) return;
             updateVote(currentModalPhotoId, delta);
         }
 
@@ -2627,7 +3073,9 @@
             }
 
             const rankMap = computeRankMap();
-            const list = getDisplayedPhotos(rankMap);
+            const list = isKioskMode
+                ? [...photos].sort((a, b) => a.seqNumber - b.seqNumber)
+                : getDisplayedPhotos(rankMap);
             const idx = list.findIndex(p => p.id === photo.id);
             const rank = rankMap.get(photo.id);
             const seqText = formatSeq(photo.seqNumber);
@@ -2642,30 +3090,63 @@
                 ? `${idx + 1} / ${list.length}`
                 : `${photos.findIndex(p => p.id === photo.id) + 1} / ${photos.length}`;
 
-            // 左右切換按鈕在僅有 1 張時隱藏
-            const showArrows = list.length > 1;
-            document.getElementById('modalPrevBtn').style.display = showArrows ? 'flex' : 'none';
-            document.getElementById('modalNextBtn').style.display = showArrows ? 'flex' : 'none';
+            // 左右切換按鈕於單張照片時自動隱藏
+            const prevBtn = document.getElementById('modalPrevBtn');
+            const nextBtn = document.getElementById('modalNextBtn');
+            const hideArrows = list.length <= 1;
+            if (prevBtn) prevBtn.classList.toggle('hidden', hideArrows);
+            if (nextBtn) nextBtn.classList.toggle('hidden', hideArrows);
 
-            // 排名徽章
-            const rankBadgeEl = document.getElementById('modalRankBadge');
-            if (!isVotesHidden && rank && rank <= 3) {
-                rankBadgeEl.innerHTML = getMedalBadgeHTML(rank, false);
-                rankBadgeEl.classList.remove('hidden');
-            } else {
-                rankBadgeEl.innerHTML = '';
-                rankBadgeEl.classList.add('hidden');
+            // 更新燈箱底部標題與拍攝時間（嚴格遵循盲測隱藏檔名規則）
+            const captionNameEl = document.getElementById('modalCaptionName');
+            const captionMetaEl = document.getElementById('modalCaptionMeta');
+            if (captionNameEl) {
+                captionNameEl.textContent = isFileNameVisible ? photo.name : `匿名參賽作品 ${seqText}`;
+            }
+            if (captionMetaEl) {
+                captionMetaEl.innerHTML = `<i class="fa-regular fa-calendar"></i> <span>拍攝時間：${escapeHtml(formatDateTime(photo.timestamp))}</span>`;
             }
 
-            // 盲測同步：檔名與拍攝時間
-            document.getElementById('modalCaptionName').textContent = isFileNameVisible
-                ? photo.name
-                : `匿名參賽作品 ${seqText}（檔名盲測隱藏中）`;
-            document.getElementById('modalCaptionMeta').innerHTML = `
-                <span><i class="fa-regular fa-clock mr-1"></i>拍攝時間：${escapeHtml(formatDateTime(photo.timestamp))}</span>
-            `;
+            const rankBadgeEl = document.getElementById('modalRankBadge');
+            const slideshowCtrl = document.getElementById('modalSlideshowControls');
+            const adminVoteCtrl = document.getElementById('modalVoteControls');
+            const kioskVoteWrap = document.getElementById('modalKioskVoteWrap');
 
-            // 燈箱底部投票區
+            // 燈箱底部投票區與輪播區：依是否處於「實名投票站模式」切換
+            if (isKioskMode) {
+                if (rankBadgeEl) {
+                    rankBadgeEl.innerHTML = '';
+                    rankBadgeEl.classList.add('hidden');
+                }
+                if (slideshowCtrl) slideshowCtrl.classList.add('hidden');
+                if (adminVoteCtrl) adminVoteCtrl.classList.add('hidden');
+                if (kioskVoteWrap) {
+                    kioskVoteWrap.classList.remove('hidden');
+                    kioskVoteWrap.classList.add('flex');
+                    kioskVoteWrap.innerHTML = buildKioskModalVoteHTML(photo.id);
+                }
+                return;
+            }
+
+            if (slideshowCtrl) slideshowCtrl.classList.remove('hidden');
+            if (adminVoteCtrl) adminVoteCtrl.classList.remove('hidden');
+            if (kioskVoteWrap) {
+                kioskVoteWrap.classList.add('hidden');
+                kioskVoteWrap.classList.remove('flex');
+            }
+
+            // 顯示冠亞季軍獎牌（隱藏票數模式不顯示）
+            if (rankBadgeEl) {
+                const medalHTML = getMedalBadgeHTML(rank, false);
+                if (medalHTML) {
+                    rankBadgeEl.innerHTML = medalHTML;
+                    rankBadgeEl.className = 'inline-flex items-center';
+                } else {
+                    rankBadgeEl.innerHTML = '';
+                    rankBadgeEl.className = 'hidden';
+                }
+            }
+
             const voteWrap = document.getElementById('modalVoteDisplayWrap');
             if (isVotesHidden) {
                 voteWrap.innerHTML = `<span class="text-xl font-extrabold text-amber-400 tracking-widest">•••</span>`;
@@ -2769,6 +3250,826 @@
         }
 
         /* ==========================================================================
+         * 8.5 實名秘密投票站核心引擎（SHA-256 離線加密、身分證公式驗證、前台 Kiosk 鎖定）
+         * ========================================================================== */
+
+        /** 純 JS 實作 SHA-256 雜湊（完全支援 file:// 離線本機開啟，無需 HTTPS） */
+        function sha256Hex(asciiStr) {
+            const utf8 = unescape(encodeURIComponent(asciiStr));
+            const rightRotate = (value, amount) => (value >>> amount) | (value << (32 - amount));
+            const mathPow = Math.pow;
+            const maxWord = mathPow(2, 32);
+            let result = '';
+            const words = [];
+            const asciiBitLength = utf8.length * 8;
+
+            const hash = [];
+            const k = [];
+            let primeCounter = 0;
+            const isComposite = {};
+            for (let candidate = 2; primeCounter < 64; candidate++) {
+                if (!isComposite[candidate]) {
+                    for (let i = 0; i < 313; i += candidate) {
+                        isComposite[i] = candidate;
+                    }
+                    hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+                    k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+                }
+            }
+
+            let padded = utf8 + '\x80';
+            while (padded.length % 64 - 56) padded += '\x00';
+            for (let i = 0; i < padded.length; i++) {
+                const j = padded.charCodeAt(i);
+                words[i >> 2] |= j << ((3 - i) % 4) * 8;
+            }
+            words[words.length] = (asciiBitLength / maxWord) | 0;
+            words[words.length] = asciiBitLength;
+
+            for (let j = 0; j < words.length;) {
+                const w = words.slice(j, j += 16);
+                const oldHash = hash.slice(0);
+
+                for (let i = 0; i < 64; i++) {
+                    const w15 = w[i - 15], w2 = w[i - 2];
+                    const a = hash[0], e = hash[4];
+                    const temp1 = hash[7]
+                        + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                        + ((e & hash[5]) ^ ((~e) & hash[6]))
+                        + k[i]
+                        + (w[i] = (i < 16) ? w[i] : (
+                            w[i - 16]
+                            + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                            + w[i - 7]
+                            + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                        ) | 0);
+                    const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                        + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+
+                    hash.unshift((temp1 + temp2) | 0);
+                    hash[4] = (hash[4] + temp1) | 0;
+                    hash.pop();
+                }
+
+                for (let i = 0; i < 8; i++) {
+                    hash[i] = (hash[i] + oldHash[i]) | 0;
+                }
+            }
+
+            for (let i = 0; i < 8; i++) {
+                for (let j = 3; j >= 0; j--) {
+                    const b = (hash[i] >> (j * 8)) & 255;
+                    result += ((b < 16) ? '0' : '') + b.toString(16);
+                }
+            }
+            return result;
+        }
+
+        /** 台灣身分證字號與新式外來人口統一證號（性別碼 1/2/8/9）官方檢查碼公式驗證 */
+        function validateTaiwanId(raw) {
+            const id = String(raw || '').trim().toUpperCase();
+            if (!/^[A-Z][1289]\d{8}$/.test(id)) {
+                return { valid: false, reason: '身分證字號格式錯誤（需為 1 碼英文字母開頭 + 9 碼數字，第 2 碼須為 1、2、8 或 9）' };
+            }
+            const letterMap = {
+                A: 10, B: 11, C: 12, D: 13, E: 14, F: 15, G: 16, H: 17, I: 34,
+                J: 18, K: 19, L: 20, M: 21, N: 22, O: 35, P: 23, Q: 24, R: 25,
+                S: 26, T: 27, U: 28, V: 29, W: 32, X: 30, Y: 31, Z: 33
+            };
+            const code = letterMap[id[0]];
+            const n1 = Math.floor(code / 10);
+            const n2 = code % 10;
+            const weights = [8, 7, 6, 5, 4, 3, 2, 1, 1];
+            let sum = n1 * 1 + n2 * 9;
+            for (let i = 0; i < 9; i++) {
+                sum += parseInt(id[i + 1], 10) * weights[i];
+            }
+            if (sum % 10 !== 0) {
+                return { valid: false, reason: '身分證字號檢查碼驗證未通過，請檢查是否輸入錯誤。' };
+            }
+            return { valid: true, normalized: id };
+        }
+
+        /** 學號格式驗證（英數字與連字號，可自訂字數範圍） */
+        function validateStudentId(raw) {
+            const id = String(raw || '').trim().toUpperCase();
+            if (!id) {
+                return { valid: false, reason: '請輸入您的學號。' };
+            }
+            if (!/^[A-Z0-9_-]+$/.test(id)) {
+                return { valid: false, reason: '學號僅能包含英文字母、數字或連字號（-），請勿含空白或特殊符號。' };
+            }
+            if (id.length < kioskConfig.studentMinLen || id.length > kioskConfig.studentMaxLen) {
+                return { valid: false, reason: `學號長度須介於 ${kioskConfig.studentMinLen} ～ ${kioskConfig.studentMaxLen} 碼之間。` };
+            }
+            return { valid: true, normalized: id };
+        }
+
+        /** 身分證強制遮罩（例如 A123***789） */
+        function maskTaiwanId(id) {
+            return id.slice(0, 4) + '***' + id.slice(7);
+        }
+
+        /** 學號局部遮罩（依管理員設定選用） */
+        function maskStudentIdStr(id) {
+            if (id.length <= 3) return id[0] + '*'.repeat(Math.max(1, id.length - 1));
+            if (id.length <= 5) return id.slice(0, 1) + '**' + id.slice(-1);
+            return id.slice(0, 2) + '*'.repeat(id.length - 4) + id.slice(-2);
+        }
+
+        /** 開啟實名投票站設定視窗 */
+        function openKioskSetupModal() {
+            const modeRadio = document.querySelector(`input[name="kioskIdMode"][value="${kioskConfig.idMode}"]`);
+            if (modeRadio) modeRadio.checked = true;
+            document.getElementById('cfgStudentMinLen').value = kioskConfig.studentMinLen;
+            document.getElementById('cfgStudentMaxLen').value = kioskConfig.studentMaxLen;
+            document.getElementById('cfgMaskStudentId').checked = !!kioskConfig.maskStudentId;
+            document.getElementById('cfgVotesPerVoter').value = kioskConfig.votesPerVoter;
+            document.getElementById('cfgVoteRuleMode').value = kioskConfig.voteRuleMode;
+            document.getElementById('cfgAllowMultipleSamePhoto').checked = !!kioskConfig.allowMultipleSamePhoto;
+            document.getElementById('cfgAdminPin').value = kioskConfig.pin || '1234';
+            document.getElementById('setupModalVoterCount').textContent = voters.length;
+            toggleStudentSettingsUI();
+
+            const modal = document.getElementById('kioskSetupModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeKioskSetupModal() {
+            const modal = document.getElementById('kioskSetupModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleStudentSettingsUI() {
+            const selected = document.querySelector('input[name="kioskIdMode"]:checked')?.value || 'both';
+            const box = document.getElementById('studentRuleBox');
+            if (box) {
+                box.classList.toggle('hidden', selected === 'twid');
+            }
+        }
+
+        function saveKioskConfigFromModal(andEnterKiosk = false) {
+            const idMode = document.querySelector('input[name="kioskIdMode"]:checked')?.value || 'both';
+            const minLen = Math.max(2, Math.min(20, parseInt(document.getElementById('cfgStudentMinLen').value, 10) || 4));
+            const maxLen = Math.max(minLen, Math.min(30, parseInt(document.getElementById('cfgStudentMaxLen').value, 10) || 15));
+            const maskStudentId = document.getElementById('cfgMaskStudentId').checked;
+            const votesPerVoter = Math.max(1, Math.min(20, parseInt(document.getElementById('cfgVotesPerVoter').value, 10) || 3));
+            const voteRuleMode = document.getElementById('cfgVoteRuleMode').value === 'exact' ? 'exact' : 'upto';
+            const allowMultipleSamePhoto = document.getElementById('cfgAllowMultipleSamePhoto').checked;
+            const pin = String(document.getElementById('cfgAdminPin').value || '').trim();
+
+            if (pin.length < 4) {
+                showToast('管理員解鎖 PIN 碼至少需設定 4 碼！', 'warning', 2600);
+                return;
+            }
+
+            kioskConfig = {
+                ...kioskConfig,
+                idMode,
+                studentMinLen: minLen,
+                studentMaxLen: maxLen,
+                maskStudentId,
+                votesPerVoter,
+                voteRuleMode,
+                allowMultipleSamePhoto,
+                pin
+            };
+            saveSettingsToDB();
+            closeKioskSetupModal();
+
+            if (!andEnterKiosk) {
+                showToast('已儲存實名投票站設定', 'success', 2000);
+                return;
+            }
+
+            if (photos.length === 0) {
+                showToast('請先上傳至少 1 張照片，再進入實名投票站模式！', 'warning', 3000);
+                return;
+            }
+            if (voteRuleMode === 'exact' && !allowMultipleSamePhoto && photos.length < votesPerVoter) {
+                showToast(`目前照片僅 ${photos.length} 張，少於規定的「必須投滿 ${votesPerVoter} 票」，請調整規則或再上傳照片！`, 'warning', 3600);
+                return;
+            }
+
+            enterKioskMode();
+        }
+
+        /** 進入前台實名投票站鎖定模式 */
+        function enterKioskMode() {
+            closeModal();
+            closePkModal();
+            closePodiumModal();
+            closeAllDropdowns();
+
+            isKioskMode = true;
+            try { sessionStorage.setItem('photoVoteKioskLocked', '1'); } catch (_) {}
+            activeVoter = null;
+            currentBallot = {};
+            kioskLoginTab = kioskConfig.idMode === 'twid' ? 'twid' : 'student';
+
+            // 隱藏所有後台控制區塊
+            ['controlPanel', 'filterBar', 'hiddenVotesBanner', 'pkFloatingBar', 'emptyState', 'emptyFilterState'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
+
+            document.getElementById('kioskHeader').classList.remove('hidden');
+            renderKioskView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast('已進入實名秘密投票站模式（後台功能已鎖定）', 'success', 2600);
+        }
+
+        function openKioskUnlockModal() {
+            const modal = document.getElementById('kioskUnlockModal');
+            const input = document.getElementById('kioskUnlockPinInput');
+            const err = document.getElementById('kioskUnlockError');
+            input.value = '';
+            err.classList.add('hidden');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => input.focus(), 60);
+        }
+
+        function closeKioskUnlockModal() {
+            const modal = document.getElementById('kioskUnlockModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmKioskUnlock() {
+            const val = String(document.getElementById('kioskUnlockPinInput').value || '').trim();
+            const err = document.getElementById('kioskUnlockError');
+            if (val !== kioskConfig.pin) {
+                err.textContent = 'PIN 碼錯誤，請重新輸入。';
+                err.classList.remove('hidden');
+                document.getElementById('kioskUnlockPinInput').select();
+                return;
+            }
+            closeKioskUnlockModal();
+            exitKioskMode();
+        }
+
+        function exitKioskMode() {
+            if (kioskCountdownTimer) {
+                clearInterval(kioskCountdownTimer);
+                kioskCountdownTimer = null;
+            }
+            isKioskMode = false;
+            try { sessionStorage.removeItem('photoVoteKioskLocked'); } catch (_) {}
+            activeVoter = null;
+            currentBallot = {};
+            closeModal();
+
+            document.getElementById('kioskHeader').classList.add('hidden');
+            document.getElementById('kioskLoginSection').classList.add('hidden');
+            document.getElementById('kioskBallotDock').classList.add('hidden');
+            document.getElementById('kioskBallotDock').classList.remove('flex');
+            document.getElementById('kioskSuccessOverlay').classList.add('hidden');
+            document.getElementById('kioskSuccessOverlay').classList.remove('flex');
+
+            document.getElementById('controlPanel').classList.remove('hidden');
+            document.getElementById('filterBar').classList.remove('hidden');
+            document.getElementById('gallery').classList.remove('hidden', 'pb-28');
+
+            renderAll();
+            showToast('已解鎖並返回管理員後台', 'info', 2200);
+        }
+
+        function switchKioskLoginTab(tab) {
+            kioskLoginTab = tab;
+            clearKioskLoginError();
+            updateKioskLoginUI();
+            const input = document.getElementById('kioskIdInput');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+        }
+
+        function clearKioskLoginError() {
+            document.getElementById('kioskLoginError').classList.add('hidden');
+        }
+
+        function showKioskLoginError(msg) {
+            const box = document.getElementById('kioskLoginError');
+            document.getElementById('kioskLoginErrorText').textContent = msg;
+            box.classList.remove('hidden');
+        }
+
+        function getKioskRuleDescription() {
+            const n = kioskConfig.votesPerVoter;
+            const ruleTxt = kioskConfig.voteRuleMode === 'exact' ? `每人須投滿 ${n} 票` : `每人最多投 ${n} 票`;
+            const multiTxt = kioskConfig.allowMultipleSamePhoto ? '同作品可重複投' : '每張作品限投 1 票';
+            return `${ruleTxt} ・ ${multiTxt}`;
+        }
+
+        function updateKioskLoginUI() {
+            const switcher = document.getElementById('kioskTypeSwitcher');
+            const singleBadge = document.getElementById('kioskSingleTypeBadge');
+            const tabStudent = document.getElementById('kioskTabStudent');
+            const tabTwid = document.getElementById('kioskTabTwid');
+            const label = document.getElementById('kioskInputLabel');
+            const input = document.getElementById('kioskIdInput');
+
+            document.getElementById('kioskLoginRuleText').textContent = `投票規則：${getKioskRuleDescription()}`;
+
+            const activeMode = kioskConfig.idMode === 'both' ? kioskLoginTab : kioskConfig.idMode;
+
+            if (kioskConfig.idMode === 'both') {
+                switcher.classList.remove('hidden');
+                singleBadge.classList.add('hidden');
+                if (activeMode === 'student') {
+                    tabStudent.className = 'py-2.5 rounded-xl text-sm font-extrabold bg-white text-emerald-700 shadow-sm transition cursor-pointer flex items-center justify-center gap-2';
+                    tabTwid.className = 'py-2.5 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition cursor-pointer flex items-center justify-center gap-2';
+                } else {
+                    tabTwid.className = 'py-2.5 rounded-xl text-sm font-extrabold bg-white text-emerald-700 shadow-sm transition cursor-pointer flex items-center justify-center gap-2';
+                    tabStudent.className = 'py-2.5 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition cursor-pointer flex items-center justify-center gap-2';
+                }
+            } else {
+                switcher.classList.add('hidden');
+                singleBadge.classList.remove('hidden');
+                singleBadge.innerHTML = activeMode === 'student'
+                    ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-extrabold"><i class="fa-solid fa-graduation-cap"></i> 本場次採用「學號」驗證</span>`
+                    : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-extrabold"><i class="fa-solid fa-address-card"></i> 本場次採用「台灣身分證字號」驗證</span>`;
+            }
+
+            if (activeMode === 'student') {
+                label.textContent = `請輸入您的學號（${kioskConfig.studentMinLen}～${kioskConfig.studentMaxLen} 碼英數字，不區分大小寫）`;
+                input.placeholder = '例如：B11201023';
+                input.maxLength = kioskConfig.studentMaxLen;
+            } else {
+                label.textContent = '請輸入台灣身分證字號（1 碼英文字母 + 9 碼數字）';
+                input.placeholder = '例如：A123456789';
+                input.maxLength = 10;
+            }
+        }
+
+        /** 投票者驗證身分（檢查格式與重複投票） */
+        function handleKioskLogin() {
+            const rawVal = document.getElementById('kioskIdInput').value;
+            const activeType = kioskConfig.idMode === 'both' ? kioskLoginTab : kioskConfig.idMode;
+
+            const result = activeType === 'twid'
+                ? validateTaiwanId(rawVal)
+                : validateStudentId(rawVal);
+
+            if (!result.valid) {
+                showKioskLoginError(result.reason);
+                return;
+            }
+
+            // 雜湊防重複（加入前綴區分學號與身分證）
+            const idHash = sha256Hex(`${activeType}:${result.normalized}`);
+            const existed = voters.find(v => v.idHash === idHash);
+            if (existed) {
+                const votedTimeStr = formatDateTime(new Date(existed.votedAt));
+                showKioskLoginError(`此${activeType === 'twid' ? '身分證字號' : '學號'}已於 ${votedTimeStr} 完成投票，每人限投一次！`);
+                return;
+            }
+
+            const displayId = activeType === 'twid'
+                ? maskTaiwanId(result.normalized)
+                : (kioskConfig.maskStudentId ? maskStudentIdStr(result.normalized) : result.normalized);
+
+            activeVoter = { idHash, displayId, idType: activeType };
+            currentBallot = {};
+            document.getElementById('kioskIdInput').value = '';
+            clearKioskLoginError();
+
+            renderKioskView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast(`身分驗證成功！請勾選您喜愛的作品（${getKioskRuleDescription()}）`, 'success', 2800);
+        }
+
+        function getBallotTotalCount() {
+            return Object.values(currentBallot).reduce((sum, n) => sum + n, 0);
+        }
+
+        /** 在實名投票站勾選或增減選票草稿 */
+        function toggleKioskPhotoVote(photoId, delta = null) {
+            if (!isKioskMode || !activeVoter) return;
+            const currentCount = currentBallot[photoId] || 0;
+            const totalSelected = getBallotTotalCount();
+            const maxVotes = kioskConfig.votesPerVoter;
+
+            if (!kioskConfig.allowMultipleSamePhoto) {
+                if (currentCount > 0) {
+                    delete currentBallot[photoId];
+                } else {
+                    if (totalSelected >= maxVotes) {
+                        showToast(`每人最多選擇 ${maxVotes} 票！請先取消其他已選作品再改選。`, 'warning', 2400);
+                        return;
+                    }
+                    currentBallot[photoId] = 1;
+                }
+            } else {
+                const change = delta === null ? 1 : delta;
+                if (change > 0) {
+                    if (totalSelected >= maxVotes) {
+                        showToast(`已達每人上限 ${maxVotes} 票！`, 'warning', 2000);
+                        return;
+                    }
+                    currentBallot[photoId] = currentCount + 1;
+                } else if (change < 0 && currentCount > 0) {
+                    if (currentCount <= 1) delete currentBallot[photoId];
+                    else currentBallot[photoId] = currentCount - 1;
+                }
+            }
+
+            renderKioskView();
+            if (currentModalPhotoId === photoId) {
+                updateModalContent();
+            }
+        }
+
+        /** 燈箱內專用的實名選票操作 HTML */
+        function buildKioskModalVoteHTML(photoId) {
+            const count = currentBallot[photoId] || 0;
+            if (!kioskConfig.allowMultipleSamePhoto) {
+                return count > 0
+                    ? `<button type="button" onclick="toggleKioskPhotoVote('${photoId}')" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm flex items-center gap-2 transition cursor-pointer shadow">
+                           <i class="fa-solid fa-circle-check"></i><span>已選擇此作品（點此取消）</span>
+                       </button>`
+                    : `<button type="button" onclick="toggleKioskPhotoVote('${photoId}')" class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-emerald-500 text-white hover:text-slate-950 border border-white/25 font-extrabold text-sm flex items-center gap-2 transition cursor-pointer">
+                           <i class="fa-regular fa-circle-check"></i><span>選擇投給這張作品</span>
+                       </button>`;
+            }
+            return `
+                <div class="flex items-center gap-2.5 bg-white/10 px-3 py-1.5 rounded-xl border border-white/15">
+                    <span class="text-xs text-slate-300 font-bold">本張票數</span>
+                    <button type="button" onclick="toggleKioskPhotoVote('${photoId}', -1)" class="w-9 h-9 rounded-full bg-rose-500/25 hover:bg-rose-500 text-rose-200 hover:text-white flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-minus"></i>
+                    </button>
+                    <span class="min-w-[2rem] text-center text-xl font-black text-emerald-300">${count}</span>
+                    <button type="button" onclick="toggleKioskPhotoVote('${photoId}', 1)" class="w-9 h-9 rounded-full bg-emerald-500/25 hover:bg-emerald-500 text-emerald-200 hover:text-white flex items-center justify-center transition cursor-pointer">
+                        <i class="fa-solid fa-plus"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        /** 渲染整個實名投票站前台畫面 */
+        function renderKioskView() {
+            document.getElementById('kioskEventTitle').textContent = eventTitle;
+            document.getElementById('kioskEventSubtitle').textContent = eventSubtitle || '請驗證身分後點選您喜愛的照片';
+            document.getElementById('kioskRuleSummaryPill').textContent = getKioskRuleDescription();
+
+            const loginSection = document.getElementById('kioskLoginSection');
+            const gallery = document.getElementById('gallery');
+            const dock = document.getElementById('kioskBallotDock');
+            const voterBadge = document.getElementById('kioskVoterStatusBadge');
+
+            if (!activeVoter) {
+                loginSection.classList.remove('hidden');
+                gallery.classList.add('hidden');
+                dock.classList.add('hidden');
+                dock.classList.remove('flex');
+                voterBadge.classList.add('hidden');
+                updateKioskLoginUI();
+                setTimeout(() => {
+                    const input = document.getElementById('kioskIdInput');
+                    if (input && document.getElementById('kioskUnlockModal').classList.contains('hidden')) {
+                        input.focus();
+                    }
+                }, 60);
+                return;
+            }
+
+            // 已驗證登入：隱藏登入框，顯示乾淨投票畫廊與底部選票停靠列
+            loginSection.classList.add('hidden');
+            gallery.classList.remove('hidden');
+            gallery.classList.add('pb-28');
+            dock.classList.remove('hidden');
+            dock.classList.add('flex');
+
+            voterBadge.classList.remove('hidden');
+            voterBadge.innerHTML = `<i class="fa-solid ${activeVoter.idType === 'twid' ? 'fa-address-card' : 'fa-graduation-cap'}"></i><span>${escapeHtml(activeVoter.displayId)}</span>`;
+
+            // 依編號順序呈現照片，避免洩漏目前得票高低
+            const kioskPhotos = [...photos].sort((a, b) => a.seqNumber - b.seqNumber);
+            const fragment = document.createDocumentFragment();
+
+            kioskPhotos.forEach(photo => {
+                const selectedCount = currentBallot[photo.id] || 0;
+                const isSelected = selectedCount > 0;
+                const seqText = formatSeq(photo.seqNumber);
+                const safeName = escapeHtml(photo.name);
+
+                let actionAreaHTML = '';
+                if (!kioskConfig.allowMultipleSamePhoto) {
+                    actionAreaHTML = isSelected
+                        ? `<button type="button" onclick="toggleKioskPhotoVote('${photo.id}')" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shadow-sm">
+                               <i class="fa-solid fa-circle-check"></i><span>已選擇（點此取消）</span>
+                           </button>`
+                        : `<button type="button" onclick="toggleKioskPhotoVote('${photo.id}')" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer">
+                               <i class="fa-regular fa-circle-check"></i><span>選擇此作品</span>
+                           </button>`;
+                } else {
+                    actionAreaHTML = `
+                        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-1.5">
+                            <button type="button" onclick="toggleKioskPhotoVote('${photo.id}', -1)" class="w-9 h-9 rounded-lg bg-rose-50 hover:bg-rose-500 text-rose-600 hover:text-white flex items-center justify-center transition cursor-pointer">
+                                <i class="fa-solid fa-minus text-xs"></i>
+                            </button>
+                            <span class="text-sm font-extrabold ${isSelected ? 'text-emerald-600' : 'text-slate-400'}">已投 ${selectedCount} 票</span>
+                            <button type="button" onclick="toggleKioskPhotoVote('${photo.id}', 1)" class="w-9 h-9 rounded-lg bg-emerald-50 hover:bg-emerald-500 text-emerald-600 hover:text-white flex items-center justify-center transition cursor-pointer">
+                                <i class="fa-solid fa-plus text-xs"></i>
+                            </button>
+                        </div>
+                    `;
+                }
+
+                const card = document.createElement('article');
+                card.className = `photo-card group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-200 flex flex-col ${isSelected ? 'kiosk-selected-card' : 'border border-slate-200/80'}`;
+                card.innerHTML = `
+                    <div class="relative aspect-[4/3] w-full bg-slate-100 overflow-hidden cursor-zoom-in" onclick="openModal('${photo.id}')">
+                        <img src="${photo.src}" alt="${isFileNameVisible ? safeName : seqText}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                        <div class="absolute inset-0 bg-slate-900/25 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center pointer-events-none">
+                            <span class="w-11 h-11 rounded-full bg-white/90 text-slate-800 flex items-center justify-center shadow-lg text-lg">
+                                <i class="fa-solid fa-magnifying-glass-plus"></i>
+                            </span>
+                        </div>
+                        <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5 pointer-events-none">
+                            <span class="px-2.5 py-0.5 rounded-lg bg-slate-900/80 text-white text-xs font-extrabold tracking-wide backdrop-blur-sm shadow">${seqText}</span>
+                            ${isSelected ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-500 text-white text-[11px] font-black shadow"><i class="fa-solid fa-check mr-1"></i>${kioskConfig.allowMultipleSamePhoto ? `${selectedCount} 票` : '已選'}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                        <div class="min-w-0">
+                            ${isFileNameVisible
+                                ? `<div class="text-sm font-bold text-slate-800 truncate" title="${safeName}">${safeName}</div>`
+                                : `<div class="text-sm font-bold text-slate-500 italic truncate">參賽作品 ${seqText}</div>`
+                            }
+                        </div>
+                        ${actionAreaHTML}
+                    </div>
+                `;
+                fragment.appendChild(card);
+            });
+
+            gallery.innerHTML = '';
+            gallery.appendChild(fragment);
+
+            // 更新底部選票停靠列
+            const totalSelected = getBallotTotalCount();
+            const maxVotes = kioskConfig.votesPerVoter;
+            const isReady = kioskConfig.voteRuleMode === 'exact'
+                ? totalSelected === maxVotes
+                : (totalSelected >= 1 && totalSelected <= maxVotes);
+
+            document.getElementById('kioskDockCountLabel').textContent = `已選 ${totalSelected} / ${maxVotes} 票`;
+            document.getElementById('kioskDockRuleHint').textContent = kioskConfig.voteRuleMode === 'exact'
+                ? (isReady ? '已符合張數，可確認送出！' : `還需再選 ${maxVotes - totalSelected} 票`)
+                : (totalSelected > 0 ? '可繼續加選，或直接確認送出' : '請至少勾選 1 張作品');
+
+            const submitBtn = document.getElementById('kioskSubmitBallotBtn');
+            submitBtn.disabled = !isReady;
+
+            const chipsEl = document.getElementById('kioskDockChips');
+            const selectedEntries = Object.entries(currentBallot).filter(([, c]) => c > 0);
+            if (selectedEntries.length === 0) {
+                chipsEl.innerHTML = `<span class="text-slate-400">尚未選擇作品</span>`;
+            } else {
+                chipsEl.innerHTML = selectedEntries.map(([pid, count]) => {
+                    const p = photos.find(item => item.id === pid);
+                    if (!p) return '';
+                    const seq = formatSeq(p.seqNumber);
+                    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-extrabold shrink-0">${seq}${count > 1 ? ` ×${count}` : ''}</span>`;
+                }).join('');
+            }
+        }
+
+        async function cancelKioskVoterSession() {
+            const totalSelected = getBallotTotalCount();
+            if (totalSelected > 0) {
+                const ok = await showConfirm({
+                    title: '放棄本次選票並離開？',
+                    message: '您目前勾選的作品尚未送出，確定要放棄並回到身分輸入畫面嗎？（不會計入已投票名單）',
+                    confirmText: '確定放棄',
+                    isDanger: false
+                });
+                if (!ok) return;
+            }
+            activeVoter = null;
+            currentBallot = {};
+            closeModal();
+            renderKioskView();
+        }
+
+        /** 正式送出實名秘密選票（徹底分離「已投票者名單」與「照片累計票數」） */
+        async function submitKioskBallot() {
+            if (!isKioskMode || !activeVoter) return;
+
+            const totalSelected = getBallotTotalCount();
+            const maxVotes = kioskConfig.votesPerVoter;
+
+            if (kioskConfig.voteRuleMode === 'exact' && totalSelected !== maxVotes) {
+                showToast(`本活動規定必須投滿 ${maxVotes} 票才能送出！`, 'warning');
+                return;
+            }
+            if (totalSelected < 1 || totalSelected > maxVotes) {
+                showToast(`請選擇 1 ～ ${maxVotes} 票再送出！`, 'warning');
+                return;
+            }
+
+            // 二次防重複檢查
+            if (voters.some(v => v.idHash === activeVoter.idHash)) {
+                showToast('偵測到此號碼已完成投票，無法重複送出。', 'error');
+                activeVoter = null;
+                currentBallot = {};
+                renderKioskView();
+                return;
+            }
+
+            // 1. 僅將票數累加到各照片（不記錄是誰投的）
+            const entries = Object.entries(currentBallot).filter(([, c]) => c > 0);
+            for (const [pid, count] of entries) {
+                const photo = photos.find(p => p.id === pid);
+                if (photo) {
+                    photo.votes += count;
+                    await savePhotoToDB(photo);
+                }
+            }
+
+            // 2. 獨立寫入「已投票者名單」（不存任何照片 ID，貫徹無記名秘密投票）
+            const voterRecord = {
+                idHash: activeVoter.idHash,
+                displayId: activeVoter.displayId,
+                idType: activeVoter.idType,
+                votedAt: Date.now(),
+                ballotCount: totalSelected
+            };
+            voters.unshift(voterRecord);
+            await saveVoterToDB(voterRecord);
+
+            // 3. 寫入匿名操作日誌（不關聯具體照片）
+            recordLog('實名秘密投票', `1 位投票者完成驗證並投出 ${totalSelected} 票（無記名）`, 'fa-shield-halved text-emerald-600');
+
+            // 4. 清空暫存並顯示感謝與自動倒數歸位畫面
+            activeVoter = null;
+            currentBallot = {};
+            closeModal();
+
+            const overlay = document.getElementById('kioskSuccessOverlay');
+            document.getElementById('kioskSuccessSummary').textContent = `您本次投出的 ${totalSelected} 張秘密選票已安全計入！`;
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+
+            let remain = kioskConfig.autoResetSeconds || 3;
+            document.getElementById('kioskCountdownText').textContent = `${remain} 秒後自動切換給下一位投票者...`;
+
+            if (kioskCountdownTimer) clearInterval(kioskCountdownTimer);
+            kioskCountdownTimer = setInterval(() => {
+                remain--;
+                if (remain <= 0) {
+                    finishKioskSuccessImmediately();
+                } else {
+                    document.getElementById('kioskCountdownText').textContent = `${remain} 秒後自動切換給下一位投票者...`;
+                }
+            }, 1000);
+        }
+
+        function finishKioskSuccessImmediately() {
+            if (kioskCountdownTimer) {
+                clearInterval(kioskCountdownTimer);
+                kioskCountdownTimer = null;
+            }
+            const overlay = document.getElementById('kioskSuccessOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+            renderKioskView();
+        }
+
+        /** 後台檢視「已投票名單」視窗 */
+        function openVoterListModal() {
+            renderVoterListModal();
+            const modal = document.getElementById('voterListModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeVoterListModal() {
+            const modal = document.getElementById('voterListModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderVoterListModal() {
+            const container = document.getElementById('voterListContent');
+            const totalBallots = voters.reduce((sum, v) => sum + (v.ballotCount || 0), 0);
+            document.getElementById('voterListSubtitle').textContent = `累計 ${voters.length} 人完成實名投票（共投出 ${totalBallots} 票・無記名秘密投票）`;
+
+            if (voters.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 text-slate-400">
+                        <i class="fa-solid fa-user-shield text-4xl mb-3 block"></i>
+                        <div class="text-sm font-bold text-slate-600">目前尚無實名投票紀錄</div>
+                        <div class="text-xs mt-1">點擊頂部綠色「實名投票站」按鈕即可啟動前台驗證投票。</div>
+                    </div>
+                `;
+                return;
+            }
+
+            const rowsHTML = voters.map((v, idx) => `
+                <tr class="border-b border-slate-100 hover:bg-slate-50">
+                    <td class="py-2.5 px-3 font-mono text-xs text-slate-400">${voters.length - idx}</td>
+                    <td class="py-2.5 px-3">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${v.idType === 'twid' ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'}">
+                            ${v.idType === 'twid' ? '身分證' : '學號'}
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 font-mono font-bold text-slate-800 text-xs sm:text-sm">${escapeHtml(v.displayId)}</td>
+                    <td class="py-2.5 px-3 text-xs text-slate-500">${escapeHtml(formatDateTime(new Date(v.votedAt)))}</td>
+                    <td class="py-2.5 px-3 text-right font-extrabold text-emerald-600 text-xs sm:text-sm">${v.ballotCount} 票</td>
+                </tr>
+            `).join('');
+
+            container.innerHTML = `
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-xs border-b border-slate-200">
+                                <th class="py-2.5 px-3 font-extrabold w-12">#</th>
+                                <th class="py-2.5 px-3 font-extrabold w-20">類型</th>
+                                <th class="py-2.5 px-3 font-extrabold">驗證號碼（個資遮罩）</th>
+                                <th class="py-2.5 px-3 font-extrabold">投票時間</th>
+                                <th class="py-2.5 px-3 font-extrabold text-right">投出票數</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHTML}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        async function promptResetVotersOnly() {
+            if (voters.length === 0) {
+                showToast('目前實名已投票名單已經是空的', 'info');
+                return;
+            }
+            const confirmed = await showConfirm({
+                title: '清空實名已投票名單？',
+                message: `確定要清空目前 ${voters.length} 筆已投票名單嗎？照片與累計票數會完整保留，清空後原本已投過票的學號／身分證將可再次投票。（可按 Ctrl+Z 復原）`,
+                confirmText: '確認清空名單',
+                isDanger: false
+            });
+            if (!confirmed) return;
+
+            pushUndo({
+                type: 'full',
+                prevPhotos: clonePhotosSnapshot(),
+                prevVoters: voters.map(v => ({ ...v })),
+                description: `清空 ${voters.length} 筆實名已投票名單`
+            });
+            recordLog('清空名單', `清除 ${voters.length} 筆實名已投票紀錄`, 'fa-user-xmark text-teal-600');
+
+            voters = [];
+            await syncAllVotersToDB();
+            renderAll();
+            if (!document.getElementById('voterListModal').classList.contains('hidden')) {
+                renderVoterListModal();
+            }
+            showToast('已清空實名已投票名單', 'success', 2400);
+        }
+
+        /** 匯出已投票名單 CSV（僅含遮罩號碼、類型、投票時間與投出票數，絕不含所投作品） */
+        function exportVotersCSV() {
+            if (voters.length === 0) {
+                showToast('目前尚無實名投票名單可匯出', 'warning');
+                return;
+            }
+
+            let csv = '\uFEFF';
+            csv += `活動名稱,"${String(eventTitle).replace(/"/g, '""')}"\n`;
+            csv += `投票模式,"無記名秘密投票（僅供核對投票人數與抽獎，不含個別所投作品）"\n`;
+            csv += `累計投票人數,"${voters.length} 人"\n`;
+            csv += `匯出時間,"${new Date().toLocaleString('zh-TW')}"\n\n`;
+            csv += '序號,驗證類型,號碼(身分證已自動遮罩),投票時間,投出票數\n';
+
+            const chronological = [...voters].sort((a, b) => (a.votedAt || 0) - (b.votedAt || 0));
+            chronological.forEach((v, idx) => {
+                const typeLabel = v.idType === 'twid' ? '台灣身分證字號' : '學號';
+                const safeId = `"${String(v.displayId).replace(/"/g, '""')}"`;
+                const timeStr = `"${formatDateTime(new Date(v.votedAt))}"`;
+                csv += `${idx + 1},${typeLabel},${safeId},${timeStr},${v.ballotCount}\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const timestampTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            link.href = url;
+            link.download = `${sanitizeFilenamePart(eventTitle)}_已投票名單_${timestampTag}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast(`已成功匯出 ${voters.length} 筆實名已投票名單 CSV！`, 'success');
+        }
+
+        /* ==========================================================================
          * 9. 匯出功能：Excel 相容 CSV 報表、PDF 與整包專案備份還原 (.json)
          * ========================================================================== */
 
@@ -2834,8 +4135,10 @@
                         nextSeqNumber,
                         isFileNameVisible,
                         isVotesHidden,
-                        currentSort
+                        currentSort,
+                        kioskConfig
                     },
+                    voters: voters.map(v => ({ ...v })),
                     photos: photos.map(p => ({
                         ...p,
                         timestamp: p.timestamp instanceof Date ? p.timestamp.getTime() : new Date(p.timestamp).getTime()
@@ -2922,16 +4225,21 @@
                 isFileNameVisible = typeof data.settings?.isFileNameVisible === 'boolean' ? data.settings.isFileNameVisible : true;
                 isVotesHidden = typeof data.settings?.isVotesHidden === 'boolean' ? data.settings.isVotesHidden : false;
                 currentSort = data.settings?.currentSort || { key: 'seq', dir: 'asc' };
+                if (data.settings?.kioskConfig) {
+                    kioskConfig = { ...kioskConfig, ...data.settings.kioskConfig };
+                }
+                voters = Array.isArray(data.voters) ? data.voters.map(v => ({ ...v })) : [];
                 currentFilter = 'all';
 
                 pkSelectedIds = [];
                 undoStack = [];
                 activityLogs = [];
-                recordLog('匯入專案', `成功還原「${eventTitle}」（${photos.length} 張照片）`, 'fa-file-import text-indigo-500');
+                recordLog('匯入專案', `成功還原「${eventTitle}」（${photos.length} 張照片、${voters.length} 筆實名名單）`, 'fa-file-import text-indigo-500');
 
                 syncTitleUI();
                 applyCurrentSortArray();
                 await syncAllPhotosToDB();
+                await syncAllVotersToDB();
                 await saveSettingsToDB();
                 renderAll();
 
@@ -2974,9 +4282,10 @@
             document.getElementById('pdfEventTitle').textContent = eventTitle;
             document.getElementById('pdfEventSubtitle').textContent = eventSubtitle || '';
             document.getElementById('pdfExportTime').textContent = `匯出時間：${now.toLocaleString('zh-TW')}`;
+            const voterSummaryPart = voters.length > 0 ? ` ｜ 實名投票人數：${voters.length} 人` : '';
             document.getElementById('pdfSummaryStats').textContent = isVotesHidden
-                ? `參賽照片：${photos.length} 張 ｜ 總票數：隱藏中`
-                : `參賽照片：${photos.length} 張 ｜ 總得票數：${totalVotes} 票`;
+                ? `參賽照片：${photos.length} 張 ｜ 總票數：隱藏中${voterSummaryPart}`
+                : `參賽照片：${photos.length} 張 ｜ 總得票數：${totalVotes} 票${voterSummaryPart}`;
 
             document.body.classList.add('pdf-exporting');
             await new Promise(r => setTimeout(r, 150));
@@ -3033,6 +4342,18 @@
                 const activeTag = document.activeElement ? document.activeElement.tagName : '';
                 const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
 
+                // 前台實名投票站模式：禁用後台復原與 +/- 直接改票，僅保留燈箱關閉與左右切換
+                if (isKioskMode) {
+                    if (e.key === 'Escape') {
+                        if (currentModalPhotoId) closeModal();
+                        else if (!document.getElementById('kioskUnlockModal').classList.contains('hidden')) closeKioskUnlockModal();
+                    } else if (currentModalPhotoId && !isTyping) {
+                        if (e.key === 'ArrowLeft') { e.preventDefault(); navigateModal(-1); }
+                        else if (e.key === 'ArrowRight') { e.preventDefault(); navigateModal(1); }
+                    }
+                    return;
+                }
+
                 // Ctrl+Z / Cmd+Z 快速復原
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !isTyping) {
                     e.preventDefault();
@@ -3052,6 +4373,10 @@
                         closeNextRoundModal();
                     } else if (!document.getElementById('activityLogModal').classList.contains('hidden')) {
                         closeActivityLog();
+                    } else if (!document.getElementById('kioskSetupModal').classList.contains('hidden')) {
+                        closeKioskSetupModal();
+                    } else if (!document.getElementById('voterListModal').classList.contains('hidden')) {
+                        closeVoterListModal();
                     }
                     closeAllDropdowns();
                     return;
@@ -3099,6 +4424,7 @@
             const dragOverlay = document.getElementById('dragOverlay');
 
             window.addEventListener('dragenter', (e) => {
+                if (isKioskMode) return;
                 if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
                 e.preventDefault();
                 dragCounter++;
@@ -3107,11 +4433,13 @@
             });
 
             window.addEventListener('dragover', (e) => {
+                if (isKioskMode) return;
                 if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
                 e.preventDefault();
             });
 
             window.addEventListener('dragleave', (e) => {
+                if (isKioskMode) return;
                 if (dragCounter > 0) dragCounter--;
                 if (dragCounter === 0) {
                     dragOverlay.classList.add('hidden');
@@ -3124,6 +4452,7 @@
                 dragCounter = 0;
                 dragOverlay.classList.add('hidden');
                 dragOverlay.classList.remove('flex');
+                if (isKioskMode) return;
                 if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
                     handleFiles(e.dataTransfer.files);
                 }
@@ -3146,7 +4475,16 @@
             syncTitleUI();
             await initDB();
             await loadAllFromDB();
-            renderAll();
+
+            // 若投票站鎖定期間被重新整理 (F5)，自動維持鎖定以防投票者誤闖後台
+            let wasKioskLocked = false;
+            try { wasKioskLocked = sessionStorage.getItem('photoVoteKioskLocked') === '1'; } catch (_) {}
+            if (wasKioskLocked && photos.length > 0) {
+                enterKioskMode();
+            } else {
+                try { sessionStorage.removeItem('photoVoteKioskLocked'); } catch (_) {}
+                renderAll();
+            }
         }
 
         document.addEventListener('DOMContentLoaded', initApp);
