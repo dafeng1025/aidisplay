@@ -206,7 +206,7 @@
         </div>
     </div>
 
-    <!-- ==================== 管理員登入視窗（後端獨立私密試算表驗證） ==================== -->
+    <!-- ==================== 管理員登入視窗（後端主試算表 Settings 驗證） ==================== -->
     <div id="adminLoginModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[2900] hidden items-center justify-center p-4 no-pdf" onclick="if(event.target.id==='adminLoginModal') closeAdminLoginModal()">
         <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 space-y-5 modal-zoom">
             <div class="text-center space-y-2">
@@ -214,7 +214,7 @@
                     <i class="fa-solid fa-user-shield"></i>
                 </div>
                 <h3 class="text-lg font-extrabold text-slate-900">管理員後台登入</h3>
-                <p class="text-xs text-slate-500">密碼由後端「獨立私密 Google 試算表」SHA-256 加密核驗，前端不留存密碼</p>
+                <p class="text-xs text-slate-500">密碼由後端主試算表（Settings 工作表）即時驗證，前端不留存密碼</p>
             </div>
             <div class="space-y-2.5">
                 <input id="adminPasswordInput" type="password" autocomplete="current-password" placeholder="請輸入管理員密碼"
@@ -233,7 +233,7 @@
         </div>
     </div>
 
-    <!-- ==================== 變更後端獨立私密試算表密碼視窗 ==================== -->
+    <!-- ==================== 變更管理員密碼視窗（寫入主試算表 Settings 工作表） ==================== -->
     <div id="changePasswordModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[2800] hidden items-center justify-center p-4 no-pdf" onclick="if(event.target.id==='changePasswordModal') closeChangePasswordModal()">
         <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4 modal-zoom">
             <div class="flex items-center justify-between">
@@ -243,7 +243,7 @@
                     </div>
                     <div>
                         <h3 class="text-base font-extrabold text-slate-900">變更管理員密碼</h3>
-                        <p class="text-xs text-slate-500">自動重新加鹽加密並更新至獨立私密密碼試算表</p>
+                        <p class="text-xs text-slate-500">同步更新主試算表 Settings 工作表的 adminPassword（亦可直接開試算表修改）</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeChangePasswordModal()" class="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
@@ -650,30 +650,45 @@
                 </div>
 
                 <button type="button" onclick="handlePublicVoterVerify()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-base shadow-lg shadow-emerald-200 transition active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-arrow-right-to-bracket"></i><span>雲端驗證資格並進入投票</span>
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                    <span>驗證身分並開始投票</span>
                 </button>
 
                 <div class="pt-2 border-t border-slate-100 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
                     <i class="fa-solid fa-user-shield text-emerald-600 text-sm mt-0.5 shrink-0"></i>
-                    <span>本系統採<strong>無記名秘密投票</strong>：後端僅核對是否重複投票，絕不記錄您投給哪幾張作品；身分證字號採 SHA-256 不可逆加密與遮罩留存，請安心投票。</span>
+                    <span>本活動採<strong>無記名秘密投票</strong>：僅驗證資格與是否重複投票，絕不記錄您投給哪幾張作品；身分證字號將即時不可逆加密遮罩，請安心投票。</span>
                 </div>
             </section>
 
-            <!-- 前台乾淨投票畫廊 -->
+            <!-- 前台作品投票畫廊（驗證通過後顯示） -->
             <main id="publicGallery" class="hidden grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5 pb-28"></main>
         </div>
 
-        <!-- ==================== 視圖 B：管理員後台（需通過後端獨立密碼檔驗證） ==================== -->
+        <!-- ==================== 視圖 B：管理員後台（需通過後端密碼驗證） ==================== -->
         <div id="adminAppView" class="hidden space-y-4">
 
             <!-- 預設密碼安全提醒橫幅 -->
             <div id="defaultPasswordBanner" class="hidden px-4 py-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm no-pdf">
                 <div class="flex items-center gap-2.5">
                     <i class="fa-solid fa-shield-exclamation text-amber-600 text-lg"></i>
-                    <span><strong>安全提醒：</strong>後端獨立私密密碼試算表目前仍使用預設密碼（<code class="bg-white px-1.5 py-0.5 rounded font-mono font-bold">admin1234</code>），建議立即變更。</span>
+                    <span><strong>安全提醒：</strong>後端主試算表（<code class="bg-white px-1.5 py-0.5 rounded font-mono font-bold">Settings</code> 工作表）目前仍使用預設密碼（<code class="bg-white px-1.5 py-0.5 rounded font-mono font-bold">admin1234</code>），建議立即變更。</span>
                 </div>
                 <button type="button" onclick="openChangePasswordModal()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shrink-0 cursor-pointer self-start sm:self-auto">
                     <i class="fa-solid fa-key mr-1"></i>立即變更管理密碼
+                </button>
+            </div>
+
+            <!-- 後台同步異常診斷與一鍵重試橫幅 -->
+            <div id="adminSyncErrorBanner" class="hidden px-4 py-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm no-pdf">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <i class="fa-solid fa-circle-exclamation text-rose-600 text-lg shrink-0 mt-0.5 sm:mt-0"></i>
+                    <div class="min-w-0">
+                        <div class="font-extrabold text-rose-900">後台雲端同步發生異常</div>
+                        <div id="adminSyncErrorText" class="text-xs text-rose-700 break-words mt-0.5"></div>
+                    </div>
+                </div>
+                <button type="button" onclick="refreshAdminState(true)" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 cursor-pointer self-start sm:self-auto flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-arrows-rotate"></i><span>立即重新同步</span>
                 </button>
             </div>
 
@@ -1004,7 +1019,7 @@
                 <!-- 雲端後端檔案與安全資訊卡 -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 space-y-4 shadow-sm text-sm">
                     <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <i class="fa-solid fa-shield-halved text-emerald-600"></i> 雲端後端與獨立密碼檔資訊
+                        <i class="fa-solid fa-shield-halved text-emerald-600"></i> 雲端試算表與管理密碼資訊
                     </h3>
 
                     <div id="cloudLinksBox" class="space-y-2.5 text-xs"></div>
@@ -1013,7 +1028,7 @@
 
                     <div class="flex flex-wrap gap-2">
                         <button type="button" onclick="openChangePasswordModal()" class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs cursor-pointer">
-                            <i class="fa-solid fa-key mr-1"></i>變更獨立密碼試算表密碼
+                            <i class="fa-solid fa-key mr-1"></i>變更管理員密碼
                         </button>
                         <button type="button" onclick="openApiConfigModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">
                             <i class="fa-solid fa-plug mr-1"></i>更換 GAS API 網址
@@ -1704,7 +1719,7 @@
         }
 
         /* ==========================================================================
-         * 6. 管理員驗證登入、登出、變更獨立私密密碼試算表密碼
+         * 6. 管理員驗證登入、登出、變更管理密碼（主試算表 Settings 工作表）
          * ========================================================================== */
 
         function openAdminLoginModal() {
@@ -1737,7 +1752,7 @@
                 return;
             }
 
-            setLoading(true, '後端私密密碼檔驗證中...', '比對獨立私密試算表 SHA-256 雜湊');
+            setLoading(true, '後端驗證管理員密碼中...', '比對主試算表 Settings 工作表密碼');
             try {
                 const res = await callGasApi('adminLogin', { password });
                 adminToken = res.token;
@@ -1810,7 +1825,7 @@
                 return;
             }
 
-            setLoading(true, '正在更新獨立私密密碼試算表...', '重新產生隨機鹽值與 SHA-256 加密');
+            setLoading(true, '正在更新管理員密碼...', '同步寫入主試算表 Settings 工作表');
             try {
                 const res = await callGasApi('changeAdminPassword', { oldPassword, newPassword }, true);
                 closeChangePasswordModal();
@@ -1828,6 +1843,10 @@
          * ========================================================================== */
 
         async function refreshAdminState(showSpinner = true) {
+            const errBanner = document.getElementById('adminSyncErrorBanner');
+            const errText = document.getElementById('adminSyncErrorText');
+            if (errBanner) errBanner.classList.add('hidden');
+
             if (showSpinner) setLoading(true, '正在從雲端同步後台資料...', '讀取照片、得票數、白名單與投票進度');
             try {
                 const res = await callGasApi('getAdminState', {}, true);
@@ -1842,7 +1861,10 @@
                 applyAdminSortArray();
                 renderAdminAll();
             } catch (err) {
-                showToast(`同步失敗：${err.message}`, 'error', 3500);
+                const msg = err.message || '無法取得後台資料，請確認 GAS 已更新部署版本並重試。';
+                if (errText) errText.textContent = msg;
+                if (errBanner) errBanner.classList.remove('hidden');
+                showToast(`同步失敗：${msg}`, 'error', 4500);
             } finally {
                 if (showSpinner) setLoading(false);
             }
@@ -1995,22 +2017,15 @@
             document.getElementById('cloudLinksBox').innerHTML = `
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
                     <div class="min-w-0">
-                        <div class="font-extrabold text-slate-800"><i class="fa-solid fa-table text-emerald-600 mr-1.5"></i>投票資料主試算表</div>
-                        <div class="text-slate-500 truncate">儲存設定、照片統計、白名單與無記名名單</div>
+                        <div class="font-extrabold text-slate-800"><i class="fa-solid fa-table text-emerald-600 mr-1.5"></i>投票資料主試算表（含管理密碼）</div>
+                        <div class="text-slate-500">管理密碼位於 <code class="bg-white px-1 py-0.5 rounded border font-mono">Settings</code> 工作表的 <code class="bg-white px-1 py-0.5 rounded border font-mono">adminPassword</code>，打開表單即可直接修改</div>
                     </div>
                     ${m.mainSheetUrl ? `<a href="${escapeHtml(m.mainSheetUrl)}" target="_blank" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 font-bold text-slate-700 shrink-0">開啟</a>` : ''}
-                </div>
-                <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="font-extrabold text-rose-900"><i class="fa-solid fa-lock text-rose-600 mr-1.5"></i>獨立私密密碼試算表（另存新檔）</div>
-                        <div class="text-rose-700 truncate">${escapeHtml(m.secretSheetName || 'PhotoVote_AdminSecret')}（僅主辦人私人可存取）</div>
-                    </div>
-                    ${m.secretSheetUrl ? `<a href="${escapeHtml(m.secretSheetUrl)}" target="_blank" class="px-3 py-1.5 rounded-lg bg-white border border-rose-300 hover:bg-rose-100 font-bold text-rose-700 shrink-0">檢視</a>` : ''}
                 </div>
                 <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 flex items-center justify-between gap-2">
                     <div class="min-w-0">
                         <div class="font-extrabold text-indigo-900"><i class="fa-brands fa-google-drive text-indigo-600 mr-1.5"></i>雲端活動照片圖庫資料夾</div>
-                        <div class="text-indigo-700 truncate">突破試算表字元上限，高速載入壓縮圖檔</div>
+                        <div class="text-indigo-700 truncate">${m.driveFolderUrl ? '突破試算表字元上限，高速載入壓縮圖檔' : '將於您首次上傳照片時自動建立資料夾'}</div>
                     </div>
                     ${m.driveFolderUrl ? `<a href="${escapeHtml(m.driveFolderUrl)}" target="_blank" class="px-3 py-1.5 rounded-lg bg-white border border-indigo-300 hover:bg-indigo-100 font-bold text-indigo-700 shrink-0">開啟</a>` : ''}
                 </div>
